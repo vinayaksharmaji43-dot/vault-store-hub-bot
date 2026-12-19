@@ -1,0 +1,20 @@
+services:
+  - type: worker
+    name: vault-store-hub-bot
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: SUPPORT_FORUM_GROUP_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: USE_WEBHOOK
+        value: "false"
+      - key: LOG_LEVEL
+        value: "INFO"
