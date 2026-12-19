@@ -614,6 +614,7 @@ class Repository:
         body: str,
         media_type: Optional[str] = None,
         media_file_id: Optional[str] = None,
+        media_url: Optional[str] = None,
         is_pinned: bool = False,
         status: str = "draft",
         scheduled_at: Optional[datetime] = None,
@@ -621,9 +622,9 @@ class Repository:
     ) -> Dict[str, Any]:
         query = """
             INSERT INTO announcements (
-                title, body, media_type, media_file_id, is_pinned, status, scheduled_at, created_by
+                title, body, media_type, media_file_id, media_url, is_pinned, status, scheduled_at, created_by
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *;
         """
         async with self.pool.acquire() as conn:
@@ -633,6 +634,7 @@ class Repository:
                 body,
                 media_type,
                 media_file_id,
+                media_url,
                 is_pinned,
                 status,
                 scheduled_at,
@@ -648,6 +650,7 @@ class Repository:
             "body",
             "media_type",
             "media_file_id",
+            "media_url",
             "is_pinned",
             "status",
             "scheduled_at",

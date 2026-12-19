@@ -51,6 +51,7 @@ class AnnouncementService:
         body: str,
         media_type: Optional[str] = None,
         media_file_id: Optional[str] = None,
+        media_url: Optional[str] = None,
         is_pinned: bool = False,
     ) -> Dict[str, Any]:
         await self.admin_service.require_permission(actor_id, "manage_announcements")
@@ -59,6 +60,7 @@ class AnnouncementService:
             body=body,
             media_type=media_type,
             media_file_id=media_file_id,
+            media_url=media_url,
             is_pinned=is_pinned,
             status="draft",
             created_by=actor_id,
@@ -132,15 +134,15 @@ class AnnouncementService:
         """Send announcement to one user. Returns 'sent', 'blocked', or 'failed'."""
         text = self.format_announcement_text(ann)
         media_type = ann.get("media_type")
-        file_id = ann.get("media_file_id")
+        media_ref = ann.get("media_file_id") or ann.get("media_url")
 
         try:
-            if media_type == "photo" and file_id:
-                await bot.send_photo(user_id, photo=file_id, caption=text, parse_mode="HTML")
-            elif media_type == "video" and file_id:
-                await bot.send_video(user_id, video=file_id, caption=text, parse_mode="HTML")
-            elif media_type == "document" and file_id:
-                await bot.send_document(user_id, document=file_id, caption=text, parse_mode="HTML")
+            if media_type == "photo" and media_ref:
+                await bot.send_photo(user_id, photo=media_ref, caption=text, parse_mode="HTML")
+            elif media_type == "video" and media_ref:
+                await bot.send_video(user_id, video=media_ref, caption=text, parse_mode="HTML")
+            elif media_type == "document" and media_ref:
+                await bot.send_document(user_id, document=media_ref, caption=text, parse_mode="HTML")
             else:
                 await bot.send_message(
                     user_id, text=text, parse_mode="HTML", disable_web_page_preview=True

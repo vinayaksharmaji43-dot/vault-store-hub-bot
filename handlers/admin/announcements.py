@@ -16,6 +16,7 @@ from keyboards.admin_kb import (
 )
 from services.admin_service import AdminService, PermissionDeniedError
 from services.announcement_service import AnnouncementService
+from services.storage_service import SupabaseStorageService
 from utils.formatting import esc, fmt_dt, status_badge
 
 router = Router(name="admin_announcements")
@@ -180,22 +181,39 @@ async def msg_ann_body(message: Message, state: FSMContext) -> None:
 async def msg_ann_media(
     message: Message,
     state: FSMContext,
+    bot: Bot,
     announcement_service: AnnouncementService,
+    storage_service: SupabaseStorageService,
 ) -> None:
     data = await state.get_data()
     await state.clear()
 
     media_type = None
     media_file_id = None
+    media_url = None
     if message.photo:
         media_type = "photo"
         media_file_id = message.photo[-1].file_id
+        if storage_service.is_configured:
+            media_url = await storage_service.upload_telegram_file(
+                bot, media_file_id, folder="announcements", filename="image.jpg", content_type="image/jpeg"
+            )
     elif message.video:
         media_type = "video"
         media_file_id = message.video.file_id
+        if storage_service.is_configured:
+            media_url = await storage_service.upload_telegram_file(
+                bot, media_file_id, folder="announcements", filename="video.mp4", content_type="video/mp4"
+            )
     elif message.document:
         media_type = "document"
         media_file_id = message.document.file_id
+        if storage_service.is_configured:
+            fname = message.document.file_name or "file.bin"
+            mime = message.document.mime_type or "application/octet-stream"
+            media_url = await storage_service.upload_telegram_file(
+                bot, media_file_id, folder="announcements", filename=fname, content_type=mime
+            )
 
     try:
         ann = await announcement_service.create_announcement(
@@ -204,6 +222,7 @@ async def msg_ann_media(
             body=data["body"],
             media_type=media_type,
             media_file_id=media_file_id,
+            media_url=media_url,
         )
     except PermissionDeniedError:
         await message.answer("⛔ Permission denied.")
@@ -360,7 +379,9 @@ async def cb_admin_ann_edit_prompt(
 async def msg_admin_ann_edit_save(
     message: Message,
     state: FSMContext,
+    bot: Bot,
     announcement_service: AnnouncementService,
+    storage_service: SupabaseStorageService,
 ) -> None:
     data = await state.get_data()
     ann_id = data["ann_id"]
@@ -372,23 +393,38 @@ async def msg_admin_ann_edit_save(
     try:
         if field == "media":
             if message.photo:
+                fid = message.photo[-1].file_id
                 await announcement_service.update_field(actor_id, ann_id, "media_type", "photo")
-                await announcement_service.update_field(
-                    actor_id, ann_id, "media_file_id", message.photo[-1].file_id
-                )
+                await announcement_service.update_field(actor_id, ann_id, "media_file_id", fid)
+                if storage_service.is_configured:
+                    url = await storage_service.upload_telegram_file(
+                        bot, fid, folder="announcements", filename="image.jpg", content_type="image/jpeg"
+                    )
+                    await announcement_service.update_field(actor_id, ann_id, "media_url", url)
             elif message.video:
+                fid = message.video.file_id
                 await announcement_service.update_field(actor_id, ann_id, "media_type", "video")
-                await announcement_service.update_field(
-                    actor_id, ann_id, "media_file_id", message.video.file_id
-                )
+                await announcement_service.update_field(actor_id, ann_id, "media_file_id", fid)
+                if storage_service.is_configured:
+                    url = await storage_service.upload_telegram_file(
+                        bot, fid, folder="announcements", filename="video.mp4", content_type="video/mp4"
+                    )
+                    await announcement_service.update_field(actor_id, ann_id, "media_url", url)
             elif message.document:
+                fid = message.document.file_id
                 await announcement_service.update_field(actor_id, ann_id, "media_type", "document")
-                await announcement_service.update_field(
-                    actor_id, ann_id, "media_file_id", message.document.file_id
-                )
+                await announcement_service.update_field(actor_id, ann_id, "media_file_id", fid)
+                if storage_service.is_configured:
+                    fname = message.document.file_name or "file.bin"
+                    mime = message.document.mime_type or "application/octet-stream"
+                    url = await storage_service.upload_telegram_file(
+                        bot, fid, folder="announcements", filename=fname, content_type=mime
+                    )
+                    await announcement_service.update_field(actor_id, ann_id, "media_url", url)
             elif raw.lower() == "clear":
                 await announcement_service.update_field(actor_id, ann_id, "media_type", None)
                 await announcement_service.update_field(actor_id, ann_id, "media_file_id", None)
+                await announcement_service.update_field(actor_id, ann_id, "media_url", None)
         else:
             if not raw:
                 await message.answer("Value cannot be empty.")

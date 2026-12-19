@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     )
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
+    # Supabase Storage (for persistent project logos & announcement media)
+    supabase_url: str = Field(default="", alias="SUPABASE_URL")
+    supabase_service_role_key: str = Field(default="", alias="SUPABASE_SERVICE_ROLE_KEY")
+    supabase_storage_bucket: str = Field(default="vault-media", alias="SUPABASE_STORAGE_BUCKET")
+
     @field_validator("bot_token", "database_url")
     @classmethod
     def must_not_be_empty(cls, v: str) -> str:

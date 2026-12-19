@@ -8,13 +8,14 @@ from typing import Any, Dict
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.fsm.storage.base import BaseStorage
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, ErrorEvent
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiohttp import web
 
 from config import get_settings
-from database import Database, Repository
+from database import Database, Repository, SupabaseFSMStorage
 from handlers import register_all_routers
 from middlewares import AuthMiddleware, ThrottleMiddleware
 from services import (
@@ -23,6 +24,7 @@ from services import (
     ProjectService,
     SettingsService,
     StatsService,
+    SupabaseStorageService,
     SupportService,
     UserService,
 )
@@ -66,6 +68,8 @@ def build_dispatcher(
     forum_group_id: int,
     rate_limit_messages: int,
     rate_limit_window: int,
+    fsm_storage: BaseStorage | None = None,
+    storage_service: SupabaseStorageService | None = None,
 ) -> tuple[Dispatcher, Dict[str, Any]]:
     """Wire services, middlewares, and routers into an aiogram Dispatcher."""
     admin_service = AdminService(repo, owner_id)
@@ -75,8 +79,9 @@ def build_dispatcher(
     user_service = UserService(repo, admin_service, owner_id)
     stats_service = StatsService(repo, admin_service)
     settings_service = SettingsService(repo, admin_service)
+    media_storage = storage_service or SupabaseStorageService()
 
-    dp = Dispatcher(storage=MemoryStorage())
+    dp = Dispatcher(storage=fsm_storage or MemoryStorage())
 
     services_ctx: Dict[str, Any] = {
         "repo": repo,
@@ -87,6 +92,7 @@ def build_dispatcher(
         "user_service": user_service,
         "stats_service": stats_service,
         "settings_service": settings_service,
+        "storage_service": media_storage,
     }
     for key, val in services_ctx.items():
         dp[key] = val
@@ -119,6 +125,12 @@ async def main() -> None:
     await db.connect()
     assert db.pool is not None
     repo = Repository(db.pool)
+    fsm_storage = SupabaseFSMStorage(db.pool)
+    storage_service = SupabaseStorageService(
+        supabase_url=settings.supabase_url,
+        service_role_key=settings.supabase_service_role_key,
+        bucket=settings.supabase_storage_bucket,
+    )
 
     dp, services_ctx = build_dispatcher(
         repo=repo,
@@ -126,6 +138,8 @@ async def main() -> None:
         forum_group_id=settings.support_forum_group_id,
         rate_limit_messages=settings.rate_limit_messages,
         rate_limit_window=settings.rate_limit_window_seconds,
+        fsm_storage=fsm_storage,
+        storage_service=storage_service,
     )
 
     admin_service: AdminService = services_ctx["admin_service"]

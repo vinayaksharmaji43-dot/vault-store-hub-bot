@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS announcements (
     body                TEXT NOT NULL,
     media_type          TEXT CHECK (media_type IN ('photo', 'video', 'document', NULL)),
     media_file_id       TEXT,
+    media_url           TEXT,
     is_pinned           BOOLEAN NOT NULL DEFAULT FALSE,
     status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'scheduled', 'published', 'cancelled')),
     scheduled_at        TIMESTAMPTZ,
@@ -151,8 +152,18 @@ CREATE TABLE IF NOT EXISTS announcements (
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS media_url TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_announcements_status ON announcements (status, is_pinned DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_announcements_scheduled ON announcements (status, scheduled_at) WHERE status = 'scheduled';
+
+-- 11. Bot FSM States Table (Persistent Supabase storage for aiogram FSM)
+CREATE TABLE IF NOT EXISTS bot_fsm_states (
+    key             TEXT PRIMARY KEY,
+    state           TEXT,
+    data            JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- 9. Activity Logs Table
 CREATE TABLE IF NOT EXISTS activity_logs (
