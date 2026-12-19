@@ -21,15 +21,23 @@ class Database:
     async def connect(self, retries: int = 5, base_delay: float = 1.5) -> None:
         """Create the connection pool with exponential backoff retries."""
         last_error: Optional[Exception] = None
+        use_ssl = "require" if (
+            ("supabase.co" in self._dsn or "supabase.com" in self._dsn)
+            and "sslmode=" not in self._dsn
+        ) else None
+
         for attempt in range(1, retries + 1):
             try:
-                self.pool = await asyncpg.create_pool(
+                pool_kwargs = dict(
                     dsn=self._dsn,
                     min_size=self._min_size,
                     max_size=self._max_size,
                     command_timeout=30,
                     statement_cache_size=0,  # Safe for Supabase PgBouncer transaction pooler
                 )
+                if use_ssl:
+                    pool_kwargs["ssl"] = use_ssl
+                self.pool = await asyncpg.create_pool(**pool_kwargs)
                 async with self.pool.acquire() as conn:
                     await conn.execute("SELECT 1")
                 logger.info("Connected to Supabase PostgreSQL pool successfully.")

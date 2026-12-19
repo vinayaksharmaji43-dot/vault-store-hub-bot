@@ -3,6 +3,9 @@
 import asyncio
 import contextlib
 import logging
+import os
+import sys
+import traceback
 from typing import Any, Dict
 
 from aiogram import Bot, Dispatcher
@@ -186,9 +189,32 @@ async def main() -> None:
             logger.info("Webhook server running on port %d -> %s", settings.port, webhook_url)
             await asyncio.Event().wait()
         else:
+            health_runner = None
+            if os.environ.get("PORT"):
+                health_app = web.Application()
+
+                async def health_poll(_request: web.Request) -> web.Response:
+                    ok = await db.healthcheck()
+                    return web.json_response(
+                        {"status": "ok" if ok else "degraded", "mode": "polling"},
+                        status=200 if ok else 503,
+                    )
+
+                health_app.router.add_get("/", health_poll)
+                health_app.router.add_get("/health", health_poll)
+                health_runner = web.AppRunner(health_app)
+                await health_runner.setup()
+                site = web.TCPSite(health_runner, host="0.0.0.0", port=settings.port)
+                await site.start()
+                logger.info("Health server listening on port %d (polling mode)", settings.port)
+
             await bot.delete_webhook(drop_pending_updates=False)
             logger.info("Starting VAULT STORE – Official Hub Bot in polling mode...")
-            await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+            try:
+                await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+            finally:
+                if health_runner is not None:
+                    await health_runner.cleanup()
     finally:
         scheduler_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -203,3 +229,8 @@ if __name__ == "__main__":
         asyncio.run(main())
     except (KeyboardInterrupt, SystemExit):
         pass
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        sys.stderr.flush()
+        sys.stdout.flush()
+        sys.exit(1)
