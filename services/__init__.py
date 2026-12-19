@@ -5,7 +5,6 @@ from services.announcement_service import AnnouncementService
 from services.project_service import ProjectService
 from services.settings_service import SettingsService
 from services.stats_service import StatsService
-from services.storage_service import SupabaseStorageService
 from services.support_service import SupportService
 from services.user_service import UserService
 
@@ -19,5 +18,4 @@ __all__ = [
     "UserService",
     "StatsService",
     "SettingsService",
-    "SupabaseStorageService",
 ]

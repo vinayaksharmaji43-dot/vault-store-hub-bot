@@ -1,4 +1,4 @@
-"""Tests for SupabaseFSMStorage and SupabaseStorageService."""
+"""Tests for SupabaseFSMStorage."""
 
 from contextlib import asynccontextmanager
 from typing import Any, Dict
@@ -8,7 +8,6 @@ from aiogram.fsm.storage.base import StorageKey
 import pytest
 
 from database.fsm_storage import SupabaseFSMStorage
-from services.storage_service import SupabaseStorageService
 
 
 class _SampleState(StatesGroup):
@@ -66,21 +65,3 @@ async def test_supabase_fsm_storage_roundtrip():
     await storage.set_state(key, None)
     assert await storage.get_state(key) is None
     assert await storage.get_data(key) == {"project": "Vault", "count": 3}
-
-
-@pytest.mark.asyncio
-async def test_supabase_storage_service_config_and_urls():
-    unconfigured = SupabaseStorageService()
-    assert unconfigured.is_configured is False
-    assert await unconfigured.upload_bytes(b"hello", "projects", "a.png") is None
-
-    configured = SupabaseStorageService(
-        supabase_url="https://xyz.supabase.co/",
-        service_role_key="service_key",
-        bucket="vault-media",
-    )
-    assert configured.is_configured is True
-    assert (
-        configured.public_url("projects/logo.jpg")
-        == "https://xyz.supabase.co/storage/v1/object/public/vault-media/projects/logo.jpg"
-    )

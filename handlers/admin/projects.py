@@ -4,7 +4,7 @@ import json
 import math
 from typing import Any, Dict, List
 
-from aiogram import Bot, F, Router
+from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -13,7 +13,6 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from keyboards.admin_kb import admin_cancel_kb, project_admin_detail_kb, projects_admin_list_kb
 from services.admin_service import AdminService, PermissionDeniedError
 from services.project_service import ProjectService
-from services.storage_service import SupabaseStorageService
 from utils.formatting import esc
 
 router = Router(name="admin_projects")
@@ -331,20 +330,11 @@ async def msg_proj_add_features(message: Message, state: FSMContext) -> None:
 
 
 @router.message(ProjectAddState.image, F.chat.type == "private")
-async def msg_proj_add_image(
-    message: Message,
-    state: FSMContext,
-    bot: Bot,
-    storage_service: SupabaseStorageService,
-) -> None:
+async def msg_proj_add_image(message: Message, state: FSMContext) -> None:
     image_file_id = None
     image_url = None
     if message.photo:
         image_file_id = message.photo[-1].file_id
-        if storage_service.is_configured:
-            image_url = await storage_service.upload_telegram_file(
-                bot, image_file_id, folder="projects", filename="logo.jpg", content_type="image/jpeg"
-            )
     elif message.text and message.text.strip().startswith(("http://", "https://")):
         image_url = message.text.strip()
     await state.update_data(image_file_id=image_file_id, image_url=image_url)
@@ -521,9 +511,7 @@ async def cb_proj_edit_field_prompt(
 async def msg_proj_edit_field_save(
     message: Message,
     state: FSMContext,
-    bot: Bot,
     project_service: ProjectService,
-    storage_service: SupabaseStorageService,
 ) -> None:
     data = await state.get_data()
     project_id = data["project_id"]
@@ -535,14 +523,9 @@ async def msg_proj_edit_field_save(
     try:
         if field == "image":
             if message.photo:
-                fid = message.photo[-1].file_id
-                await project_service.update_project_field(actor_id, project_id, "image_file_id", fid)
-                if storage_service.is_configured:
-                    url = await storage_service.upload_telegram_file(
-                        bot, fid, folder="projects", filename="logo.jpg", content_type="image/jpeg"
-                    )
-                    if url:
-                        await project_service.update_project_field(actor_id, project_id, "image_url", url)
+                await project_service.update_project_field(
+                    actor_id, project_id, "image_file_id", message.photo[-1].file_id
+                )
             elif raw.lower() == "clear":
                 await project_service.update_project_field(actor_id, project_id, "image_file_id", None)
                 await project_service.update_project_field(actor_id, project_id, "image_url", None)
