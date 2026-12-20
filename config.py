@@ -1,7 +1,7 @@
 """Application configuration loaded strictly from environment variables."""
 
 from functools import lru_cache
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,7 +16,10 @@ class Settings(BaseSettings):
 
     bot_token: str = Field(..., alias="BOT_TOKEN")
     owner_id: int = Field(..., alias="OWNER_ID")
-    support_forum_group_id: int = Field(..., alias="SUPPORT_FORUM_GROUP_ID")
+    support_forum_group_id: int = Field(
+        ...,
+        validation_alias=AliasChoices("SUPPORT_FORUM_GROUP_ID", "SUPPORT_GROUP_ID"),
+    )
     database_url: str = Field(..., alias="DATABASE_URL")
 
     # Webhook / Render configuration
