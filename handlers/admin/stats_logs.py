@@ -5,7 +5,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from services.admin_service import PermissionDeniedError
 from services.stats_service import StatsService
-from utils.formatting import esc, fmt_dt
+from utils.formatting import esc, fmt_dt, fmt_duration
 
 router = Router(name="admin_stats_logs")
 
@@ -27,6 +27,18 @@ async def cb_admin_stats(
         for r in recent
     ) or "• No recent activity"
 
+    by_product = s.get("tickets_by_product") or []
+    prod_lines = "\n".join(
+        f"• {esc(r['name'])}: <b>{r['count']}</b>" for r in by_product[:6]
+    ) or "• No tickets yet"
+
+    by_cat = s.get("tickets_by_category") or []
+    cat_lines = "\n".join(
+        f"• {esc(r['name'])}: <b>{r['count']}</b>" for r in by_cat[:6]
+    ) or "• No tickets yet"
+
+    avg_res = fmt_duration(s.get("avg_resolution_seconds"))
+
     text = (
         "📊 <b>VAULT STORE — Live Statistics</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
@@ -38,9 +50,12 @@ async def cb_admin_stats(
         f"📢 <b>Published Announcements:</b> {s.get('published_announcements', 0)}\n"
         f"🛡️ <b>Total Administrators:</b> {s.get('total_admins', 0)}\n\n"
         f"🎫 <b>Support Tickets:</b> {s.get('total_tickets', 0)}\n"
-        f"• 🟢 Open: {s.get('open_tickets', 0)}\n"
-        f"• 🟡 Pending: {s.get('pending_tickets', 0)}\n"
-        f"• 🔴 Closed: {s.get('closed_tickets', 0)}\n\n"
+        f"• 🟢 Open: {s.get('open_tickets', 0)} | 🔵 In Progress: {s.get('in_progress_tickets', 0)}\n"
+        f"• 🟡 Pending: {s.get('pending_tickets', 0)} | ✅ Resolved: {s.get('resolved_tickets', 0)}\n"
+        f"• 🔴 Closed: {s.get('closed_tickets', 0)} | 🔄 Reopened: {s.get('reopened_tickets', 0)}\n"
+        f"• ⏱️ <b>Avg Resolution Time:</b> {avg_res}\n\n"
+        f"<b>📦 Tickets by Bot/Website:</b>\n{prod_lines}\n\n"
+        f"<b>🏷️ Tickets by Issue Category:</b>\n{cat_lines}\n\n"
         f"🕒 <b>Recent Activity:</b>\n{recent_lines}"
     )
     kb = InlineKeyboardMarkup(

@@ -42,14 +42,34 @@ def status_badge(status: str) -> str:
     """Return human-readable badge for ticket or announcement status."""
     mapping = {
         "open": "🟢 Open",
+        "in_progress": "🔵 In Progress",
         "pending": "🟡 Pending",
+        "resolved": "✅ Resolved",
         "closed": "🔴 Closed",
+        "reopened": "🔄 Reopened",
         "draft": "📝 Draft",
         "scheduled": "⏰ Scheduled",
         "published": "📢 Published",
         "cancelled": "🚫 Cancelled",
     }
     return mapping.get(status, esc(status))
+
+
+def fmt_duration(seconds: Optional[float]) -> str:
+    """Format a duration in seconds into a compact human-readable string."""
+    if seconds is None:
+        return "N/A"
+    total = max(0, int(seconds))
+    days, rem = divmod(total, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, secs = divmod(rem, 60)
+    if days > 0:
+        return f"{days}d {hours}h"
+    if hours > 0:
+        return f"{hours}h {minutes}m"
+    if minutes > 0:
+        return f"{minutes}m"
+    return f"{secs}s"
 
 
 def role_badge(role: str) -> str:

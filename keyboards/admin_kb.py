@@ -34,6 +34,9 @@ def admin_home_kb(perms: Dict[str, bool], is_owner: bool) -> InlineKeyboardMarku
     if row3:
         builder.row(*row3)
 
+    if is_owner or perms.get("manage_tickets") or perms.get("manage_projects"):
+        builder.row(InlineKeyboardButton(text="🏷️ Issue Categories", callback_data="a:icat:0"))
+
     if is_owner or perms.get("manage_settings"):
         builder.row(InlineKeyboardButton(text="⚙️ Bot & About Settings", callback_data="a:settings"))
 
@@ -115,32 +118,45 @@ def project_admin_detail_kb(project: Dict[str, Any], page: int) -> InlineKeyboar
 # ------------------------------------------------------------------
 def ticket_topic_kb(ticket_id: int, status: str) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    if status == "closed":
-        builder.row(
-            InlineKeyboardButton(text="🔓 Reopen Ticket", callback_data=f"tkt:reopen:{ticket_id}")
+    row1: List[InlineKeyboardButton] = []
+    if status != "resolved":
+        row1.append(
+            InlineKeyboardButton(text="✅ Mark as Resolved", callback_data=f"tkt:resolve:{ticket_id}")
         )
-    else:
-        row: List[InlineKeyboardButton] = [
+    if status in ("resolved", "closed"):
+        row1.append(
+            InlineKeyboardButton(text="🔄 Reopen Ticket", callback_data=f"tkt:reopen:{ticket_id}")
+        )
+    if status != "pending":
+        row1.append(
+            InlineKeyboardButton(text="🟡 Mark as Pending", callback_data=f"tkt:pending:{ticket_id}")
+        )
+    if row1:
+        builder.row(*row1)
+
+    row2: List[InlineKeyboardButton] = []
+    if status != "in_progress":
+        row2.append(
+            InlineKeyboardButton(
+                text="🔵 In Progress", callback_data=f"tkt:in_progress:{ticket_id}"
+            )
+        )
+    if status != "closed":
+        row2.append(
             InlineKeyboardButton(text="🔒 Close Ticket", callback_data=f"tkt:close:{ticket_id}")
-        ]
-        if status != "pending":
-            row.append(
-                InlineKeyboardButton(
-                    text="🟡 Mark Pending", callback_data=f"tkt:pending:{ticket_id}"
-                )
-            )
-        else:
-            row.append(
-                InlineKeyboardButton(text="🟢 Mark Open", callback_data=f"tkt:open:{ticket_id}")
-            )
-        builder.row(*row)
+        )
+    if row2:
+        builder.row(*row2)
 
     builder.row(
+        InlineKeyboardButton(text="👤 Assign Admin", callback_data=f"tkt:assign:{ticket_id}"),
         InlineKeyboardButton(
-            text="👤 View Customer Details", callback_data=f"tkt:details:{ticket_id}"
+            text="📋 View Ticket Details", callback_data=f"tkt:details:{ticket_id}"
         ),
+    )
+    builder.row(
         InlineKeyboardButton(
-            text="📜 View Ticket History", callback_data=f"tkt:history:{ticket_id}"
+            text="📜 Ticket History", callback_data=f"tkt:history:{ticket_id}"
         ),
     )
     return builder.as_markup()

@@ -15,7 +15,10 @@ def main_menu_kb(is_admin: bool = False) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="💬 Talk to Admin", callback_data="u:support"),
     )
     builder.row(
+        InlineKeyboardButton(text="🎫 My Tickets", callback_data="u:my_tickets:0"),
         InlineKeyboardButton(text="📢 Announcements", callback_data="u:ann:0"),
+    )
+    builder.row(
         InlineKeyboardButton(text="ℹ️ About Vault", callback_data="u:about"),
     )
     if is_admin:
@@ -107,7 +110,10 @@ def project_detail_kb(project: Dict[str, Any], back_cb: str) -> InlineKeyboardMa
             builder.row(InlineKeyboardButton(text=label, url=url))
 
     builder.row(
-        InlineKeyboardButton(text="🛠️ Report Issue", callback_data=f"u:issue:{project['id']}"),
+        InlineKeyboardButton(
+            text="🛠️ Report an Issue / Raise a Ticket",
+            callback_data=f"u:issue:{project['id']}",
+        ),
     )
     builder.row(
         InlineKeyboardButton(text="🔙 Back", callback_data=back_cb),
@@ -156,6 +162,108 @@ def announcement_detail_kb(page: int) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(
         InlineKeyboardButton(text="🔙 All Announcements", callback_data=f"u:ann:{page}"),
+        InlineKeyboardButton(text="🏠 Main Menu", callback_data="u:home"),
+    )
+    return builder.as_markup()
+
+
+def issue_categories_kb(
+    project_id: int,
+    categories: List[Dict[str, Any]],
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for cat in categories:
+        icon = cat.get("icon", "🛠️")
+        builder.row(
+            InlineKeyboardButton(
+                text=f"{icon} {truncate(cat['name'], 36)}",
+                callback_data=f"u:issue_cat:{project_id}:{cat['id']}",
+            )
+        )
+    builder.row(
+        InlineKeyboardButton(text="🔙 Back", callback_data=f"u:proj:{project_id}:all:0"),
+        InlineKeyboardButton(text="❌ Cancel", callback_data="u:home"),
+    )
+    return builder.as_markup()
+
+
+def ticket_attachment_kb(project_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(text="📋 Review Summary", callback_data="u:issue_review"),
+    )
+    builder.row(
+        InlineKeyboardButton(text="🔙 Back", callback_data=f"u:issue:{project_id}"),
+        InlineKeyboardButton(text="❌ Cancel", callback_data=f"u:proj:{project_id}:all:0"),
+    )
+    return builder.as_markup()
+
+
+def ticket_confirm_kb(project_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(text="✅ Confirm & Raise Ticket", callback_data="u:issue_confirm"),
+    )
+    builder.row(
+        InlineKeyboardButton(text="🔙 Back", callback_data="u:issue_back_desc"),
+        InlineKeyboardButton(text="❌ Cancel", callback_data=f"u:proj:{project_id}:all:0"),
+    )
+    return builder.as_markup()
+
+
+def my_tickets_list_kb(
+    tickets: List[Dict[str, Any]],
+    page: int,
+    total_pages: int,
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    status_icons = {
+        "open": "🟢",
+        "in_progress": "🔵",
+        "pending": "🟡",
+        "resolved": "✅",
+        "closed": "🔴",
+        "reopened": "🔄",
+    }
+    for t in tickets:
+        icon = status_icons.get(t["status"], "🎫")
+        prod = t.get("product_name") or "General"
+        builder.row(
+            InlineKeyboardButton(
+                text=f"{icon} {t['ticket_code']} • {truncate(prod, 24)}",
+                callback_data=f"u:tkt_view:{t['id']}:{page}",
+            )
+        )
+
+    nav: List[InlineKeyboardButton] = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️ Prev", callback_data=f"u:my_tickets:{page - 1}"))
+    if page + 1 < total_pages:
+        nav.append(InlineKeyboardButton(text="Next ➡️", callback_data=f"u:my_tickets:{page + 1}"))
+    if nav:
+        builder.row(*nav)
+
+    builder.row(InlineKeyboardButton(text="🏠 Main Menu", callback_data="u:home"))
+    return builder.as_markup()
+
+
+def my_ticket_detail_kb(ticket: Dict[str, Any], page: int = 0) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(
+            text="💬 Send Follow-up / Open Chat",
+            callback_data=f"u:tkt_followup:{ticket['id']}",
+        )
+    )
+    if ticket.get("product_id"):
+        builder.row(
+            InlineKeyboardButton(
+                text="🛠️ Raise New Ticket for Same Product",
+                callback_data=f"u:issue:{ticket['product_id']}",
+            )
+        )
+    builder.row(
+        InlineKeyboardButton(text="🔙 My Tickets", callback_data=f"u:my_tickets:{page}"),
         InlineKeyboardButton(text="🏠 Main Menu", callback_data="u:home"),
     )
     return builder.as_markup()

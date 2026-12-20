@@ -443,31 +443,109 @@ class Repository:
                     )
 
     # ------------------------------------------------------------------
-    # Support Tickets & Messages
+    # Issue Categories
     # ------------------------------------------------------------------
-    async def get_active_ticket_for_user(self, user_id: int) -> Optional[Dict[str, Any]]:
-        query = """
-            SELECT * FROM support_tickets
-            WHERE user_id = $1 AND status IN ('open', 'pending')
-            ORDER BY created_at DESC
-            LIMIT 1;
-        """
+    async def list_issue_categories(self, active_only: bool = True) -> List[Dict[str, Any]]:
         async with self.pool.acquire() as conn:
-            row = await conn.fetchrow(query, user_id)
+            if active_only:
+                rows = await conn.fetch(
+                    "SELECT * FROM issue_categories WHERE is_active = TRUE ORDER BY sort_order ASC, id ASC;"
+                )
+            else:
+                rows = await conn.fetch(
+                    "SELECT * FROM issue_categories ORDER BY sort_order ASC, id ASC;"
+                )
+            return self._rows_to_dicts(rows)
+
+    async def get_issue_category(self, category_id: int) -> Optional[Dict[str, Any]]:
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT * FROM issue_categories WHERE id = $1;", category_id)
             return self._row_to_dict(row)
 
-    async def get_ticket_by_id(self, ticket_id: int) -> Optional[Dict[str, Any]]:
+    async def create_issue_category(
+        self,
+        slug: str,
+        name: str,
+        icon: str = "🛠️",
+        description: Optional[str] = None,
+        sort_order: int = 0,
+    ) -> Dict[str, Any]:
         async with self.pool.acquire() as conn:
-            row = await conn.fetchrow("SELECT * FROM support_tickets WHERE id = $1;", ticket_id)
+            row = await conn.fetchrow(
+                """
+                INSERT INTO issue_categories (slug, name, icon, description, sort_order)
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING *;
+                """,
+                slug,
+                name,
+                icon,
+                description,
+                sort_order,
+            )
+            return self._row_to_dict(row)  # type: ignore[return-value]
+
+    async def update_issue_category(
+        self, category_id: int, fields: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        allowed = {"name", "icon", "description", "sort_order", "is_active"}
+        updates = {k: v for k, v in fields.items() if k in allowed}
+        if not updates:
+            return await self.get_issue_category(category_id)
+        sets = []
+        params: List[Any] = []
+        idx = 1
+        for k, v in updates.items():
+            sets.append(f"{k} = ${idx}")
+            params.append(v)
+            idx += 1
+        sets.append("updated_at = NOW()")
+        params.append(category_id)
+        query = f"UPDATE issue_categories SET {', '.join(sets)} WHERE id = ${idx} RETURNING *;"
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(query, *params)
             return self._row_to_dict(row)
 
-    async def get_ticket_by_thread(
+    async def delete_issue_category(self, category_id: int) -> bool:
+        async with self.pool.acquire() as conn:
+            res = await conn.execute("DELETE FROM issue_categories WHERE id = $1;", category_id)
+            return res.endswith("1")
+
+    # ------------------------------------------------------------------
+    # Permanent Forum Topic Mappings
+    # ------------------------------------------------------------------
+    async def get_permanent_topic_mapping(
+        self, user_id: int, product_id: Optional[int] = None
+    ) -> Optional[Dict[str, Any]]:
+        async with self.pool.acquire() as conn:
+            if product_id is None:
+                row = await conn.fetchrow(
+                    """
+                    SELECT * FROM permanent_topic_mappings
+                    WHERE user_id = $1 AND product_id IS NULL
+                    LIMIT 1;
+                    """,
+                    user_id,
+                )
+            else:
+                row = await conn.fetchrow(
+                    """
+                    SELECT * FROM permanent_topic_mappings
+                    WHERE user_id = $1 AND product_id = $2
+                    LIMIT 1;
+                    """,
+                    user_id,
+                    product_id,
+                )
+            return self._row_to_dict(row)
+
+    async def get_permanent_topic_by_thread(
         self, forum_chat_id: int, forum_thread_id: int
     ) -> Optional[Dict[str, Any]]:
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                SELECT * FROM support_tickets
+                SELECT * FROM permanent_topic_mappings
                 WHERE forum_chat_id = $1 AND forum_thread_id = $2
                 LIMIT 1;
                 """,
@@ -476,19 +554,136 @@ class Repository:
             )
             return self._row_to_dict(row)
 
-    async def list_user_tickets(self, user_id: int, limit: int = 10) -> List[Dict[str, Any]]:
+    async def upsert_permanent_topic_mapping(
+        self,
+        user_id: int,
+        product_id: Optional[int],
+        forum_chat_id: int,
+        forum_thread_id: int,
+        is_topic_closed: bool = False,
+    ) -> Dict[str, Any]:
         async with self.pool.acquire() as conn:
-            rows = await conn.fetch(
+            if product_id is None:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO permanent_topic_mappings (
+                        user_id, product_id, forum_chat_id, forum_thread_id, is_topic_closed
+                    )
+                    VALUES ($1, NULL, $2, $3, $4)
+                    ON CONFLICT (user_id) WHERE product_id IS NULL DO UPDATE SET
+                        forum_chat_id = EXCLUDED.forum_chat_id,
+                        forum_thread_id = EXCLUDED.forum_thread_id,
+                        is_topic_closed = EXCLUDED.is_topic_closed,
+                        updated_at = NOW()
+                    RETURNING *;
+                    """,
+                    user_id,
+                    forum_chat_id,
+                    forum_thread_id,
+                    is_topic_closed,
+                )
+            else:
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO permanent_topic_mappings (
+                        user_id, product_id, forum_chat_id, forum_thread_id, is_topic_closed
+                    )
+                    VALUES ($1, $2, $3, $4, $5)
+                    ON CONFLICT (user_id, product_id) WHERE product_id IS NOT NULL DO UPDATE SET
+                        forum_chat_id = EXCLUDED.forum_chat_id,
+                        forum_thread_id = EXCLUDED.forum_thread_id,
+                        is_topic_closed = EXCLUDED.is_topic_closed,
+                        updated_at = NOW()
+                    RETURNING *;
+                    """,
+                    user_id,
+                    product_id,
+                    forum_chat_id,
+                    forum_thread_id,
+                    is_topic_closed,
+                )
+            return self._row_to_dict(row)  # type: ignore[return-value]
+
+    async def set_topic_closed_state(
+        self, forum_chat_id: int, forum_thread_id: int, is_closed: bool
+    ) -> None:
+        async with self.pool.acquire() as conn:
+            await conn.execute(
                 """
-                SELECT * FROM support_tickets
-                WHERE user_id = $1
-                ORDER BY created_at DESC
-                LIMIT $2;
+                UPDATE permanent_topic_mappings
+                SET is_topic_closed = $3, updated_at = NOW()
+                WHERE forum_chat_id = $1 AND forum_thread_id = $2;
                 """,
-                user_id,
-                limit,
+                forum_chat_id,
+                forum_thread_id,
+                is_closed,
             )
+
+    # ------------------------------------------------------------------
+    # Support Tickets & Messages
+    # ------------------------------------------------------------------
+    _TICKET_SELECT = """
+        SELECT
+            t.*,
+            p.name AS product_name,
+            p.bot_url AS product_bot_url,
+            p.website_url AS product_website_url,
+            ic.name AS issue_category_name,
+            ic.icon AS issue_category_icon
+        FROM support_tickets t
+        LEFT JOIN projects p ON p.id = t.product_id
+        LEFT JOIN issue_categories ic ON ic.id = t.issue_category_id
+    """
+
+    async def get_active_ticket_for_user(self, user_id: int) -> Optional[Dict[str, Any]]:
+        query = f"""
+            {self._TICKET_SELECT}
+            WHERE t.user_id = $1 AND t.status IN ('open', 'in_progress', 'pending', 'reopened')
+            ORDER BY t.updated_at DESC, t.created_at DESC
+            LIMIT 1;
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(query, user_id)
+            return self._row_to_dict(row)
+
+    async def get_ticket_by_id(self, ticket_id: int) -> Optional[Dict[str, Any]]:
+        query = f"{self._TICKET_SELECT} WHERE t.id = $1;"
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(query, ticket_id)
+            return self._row_to_dict(row)
+
+    async def get_ticket_by_thread(
+        self, forum_chat_id: int, forum_thread_id: int
+    ) -> Optional[Dict[str, Any]]:
+        query = f"""
+            {self._TICKET_SELECT}
+            WHERE t.forum_chat_id = $1 AND t.forum_thread_id = $2
+            ORDER BY t.created_at DESC, t.id DESC
+            LIMIT 1;
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(query, forum_chat_id, forum_thread_id)
+            return self._row_to_dict(row)
+
+    async def list_user_tickets(
+        self, user_id: int, offset: int = 0, limit: int = 10
+    ) -> List[Dict[str, Any]]:
+        query = f"""
+            {self._TICKET_SELECT}
+            WHERE t.user_id = $1
+            ORDER BY t.created_at DESC, t.id DESC
+            LIMIT $2 OFFSET $3;
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(query, user_id, limit, offset)
             return self._rows_to_dicts(rows)
+
+    async def count_user_tickets(self, user_id: int) -> int:
+        async with self.pool.acquire() as conn:
+            val = await conn.fetchval(
+                "SELECT COUNT(*) FROM support_tickets WHERE user_id = $1;", user_id
+            )
+            return int(val or 0)
 
     async def next_ticket_code(self) -> str:
         async with self.pool.acquire() as conn:
@@ -502,19 +697,43 @@ class Repository:
         forum_chat_id: int,
         forum_thread_id: int,
         info_message_id: Optional[int] = None,
+        product_id: Optional[int] = None,
+        issue_category_id: Optional[int] = None,
+        permanent_topic_id: Optional[int] = None,
+        description: str = "",
     ) -> Dict[str, Any]:
         query = """
             INSERT INTO support_tickets (
-                ticket_code, user_id, forum_chat_id, forum_thread_id, info_message_id, status
+                ticket_code, user_id, product_id, issue_category_id, permanent_topic_id,
+                forum_chat_id, forum_thread_id, info_message_id, description, status
             )
-            VALUES ($1, $2, $3, $4, $5, 'open')
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'open')
             RETURNING *;
         """
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
-                query, ticket_code, user_id, forum_chat_id, forum_thread_id, info_message_id
+                query,
+                ticket_code,
+                user_id,
+                product_id,
+                issue_category_id,
+                permanent_topic_id,
+                forum_chat_id,
+                forum_thread_id,
+                info_message_id,
+                description,
             )
-            return self._row_to_dict(row)  # type: ignore[return-value]
+            ticket = self._row_to_dict(row)
+            assert ticket is not None
+            await conn.execute(
+                """
+                INSERT INTO ticket_status_history (ticket_id, old_status, new_status, changed_by, note)
+                VALUES ($1, NULL, 'open', $2, 'Ticket raised');
+                """,
+                ticket["id"],
+                user_id,
+            )
+            return await self.get_ticket_by_id(ticket["id"]) or ticket
 
     async def update_ticket_info_message(self, ticket_id: int, info_message_id: int) -> None:
         async with self.pool.acquire() as conn:
@@ -525,32 +744,127 @@ class Repository:
             )
 
     async def update_ticket_status(
-        self, ticket_id: int, status: str, actor_id: Optional[int] = None
+        self, ticket_id: int, status: str, actor_id: Optional[int] = None, note: Optional[str] = None
     ) -> Optional[Dict[str, Any]]:
         async with self.pool.acquire() as conn:
+            current = await conn.fetchrow("SELECT status FROM support_tickets WHERE id = $1;", ticket_id)
+            if not current:
+                return None
+            old_status = current["status"]
+
             if status == "closed":
-                row = await conn.fetchrow(
+                await conn.execute(
                     """
                     UPDATE support_tickets
                     SET status = 'closed', closed_by = $2, closed_at = NOW(), updated_at = NOW()
-                    WHERE id = $1
-                    RETURNING *;
+                    WHERE id = $1;
                     """,
                     ticket_id,
                     actor_id,
                 )
+            elif status == "resolved":
+                await conn.execute(
+                    """
+                    UPDATE support_tickets
+                    SET status = 'resolved', resolved_by = $2, resolved_at = NOW(), updated_at = NOW()
+                    WHERE id = $1;
+                    """,
+                    ticket_id,
+                    actor_id,
+                )
+            elif status == "reopened":
+                await conn.execute(
+                    """
+                    UPDATE support_tickets
+                    SET status = 'reopened', reopened_at = NOW(), closed_by = NULL, closed_at = NULL, updated_at = NOW()
+                    WHERE id = $1;
+                    """,
+                    ticket_id,
+                )
             else:
-                row = await conn.fetchrow(
+                await conn.execute(
                     """
                     UPDATE support_tickets
                     SET status = $2, closed_by = NULL, closed_at = NULL, updated_at = NOW()
-                    WHERE id = $1
-                    RETURNING *;
+                    WHERE id = $1;
                     """,
                     ticket_id,
                     status,
                 )
-            return self._row_to_dict(row)
+
+            await conn.execute(
+                """
+                INSERT INTO ticket_status_history (ticket_id, old_status, new_status, changed_by, note)
+                VALUES ($1, $2, $3, $4, $5);
+                """,
+                ticket_id,
+                old_status,
+                status,
+                actor_id or 0,
+                note,
+            )
+            return await self.get_ticket_by_id(ticket_id)
+
+    async def add_ticket_attachments(
+        self, ticket_id: int, uploaded_by: int, attachments: List[Dict[str, Any]]
+    ) -> None:
+        if not attachments:
+            return
+        async with self.pool.acquire() as conn:
+            for att in attachments:
+                await conn.execute(
+                    """
+                    INSERT INTO ticket_attachments (ticket_id, file_id, file_type, file_name, caption, uploaded_by)
+                    VALUES ($1, $2, $3, $4, $5, $6);
+                    """,
+                    ticket_id,
+                    att["file_id"],
+                    att["file_type"],
+                    att.get("file_name"),
+                    att.get("caption"),
+                    uploaded_by,
+                )
+
+    async def list_ticket_attachments(self, ticket_id: int) -> List[Dict[str, Any]]:
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM ticket_attachments WHERE ticket_id = $1 ORDER BY id ASC;",
+                ticket_id,
+            )
+            return self._rows_to_dicts(rows)
+
+    async def list_ticket_status_history(self, ticket_id: int) -> List[Dict[str, Any]]:
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM ticket_status_history WHERE ticket_id = $1 ORDER BY created_at ASC, id ASC;",
+                ticket_id,
+            )
+            return self._rows_to_dicts(rows)
+
+    async def assign_ticket_admin(
+        self, ticket_id: int, admin_id: int, assigned_by: int
+    ) -> Optional[Dict[str, Any]]:
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "UPDATE admin_assignments SET is_active = FALSE WHERE ticket_id = $1;",
+                    ticket_id,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO admin_assignments (ticket_id, admin_id, assigned_by, is_active)
+                    VALUES ($1, $2, $3, TRUE);
+                    """,
+                    ticket_id,
+                    admin_id,
+                    assigned_by,
+                )
+                await conn.execute(
+                    "UPDATE support_tickets SET assigned_admin_id = $2, updated_at = NOW() WHERE id = $1;",
+                    ticket_id,
+                    admin_id,
+                )
+            return await self.get_ticket_by_id(ticket_id)
 
     async def save_support_message(
         self,
@@ -853,10 +1167,38 @@ class Repository:
                     (SELECT COUNT(*) FROM projects WHERE is_enabled = TRUE) AS enabled_projects,
                     (SELECT COUNT(*) FROM support_tickets) AS total_tickets,
                     (SELECT COUNT(*) FROM support_tickets WHERE status = 'open') AS open_tickets,
+                    (SELECT COUNT(*) FROM support_tickets WHERE status = 'in_progress') AS in_progress_tickets,
                     (SELECT COUNT(*) FROM support_tickets WHERE status = 'pending') AS pending_tickets,
+                    (SELECT COUNT(*) FROM support_tickets WHERE status = 'resolved') AS resolved_tickets,
                     (SELECT COUNT(*) FROM support_tickets WHERE status = 'closed') AS closed_tickets,
+                    (SELECT COUNT(*) FROM support_tickets WHERE status = 'reopened') AS reopened_tickets,
+                    (
+                        SELECT AVG(EXTRACT(EPOCH FROM (resolved_at - created_at)))
+                        FROM support_tickets
+                        WHERE resolved_at IS NOT NULL
+                    ) AS avg_resolution_seconds,
                     (SELECT COUNT(*) FROM admins WHERE is_active = TRUE) AS total_admins,
                     (SELECT COUNT(*) FROM announcements WHERE status = 'published') AS published_announcements;
+                """
+            )
+            by_product = await conn.fetch(
+                """
+                SELECT COALESCE(p.name, 'General Support') AS name, COUNT(*) AS count
+                FROM support_tickets t
+                LEFT JOIN projects p ON p.id = t.product_id
+                GROUP BY COALESCE(p.name, 'General Support')
+                ORDER BY count DESC, name ASC
+                LIMIT 10;
+                """
+            )
+            by_category = await conn.fetch(
+                """
+                SELECT COALESCE(ic.name, 'General') AS name, COUNT(*) AS count
+                FROM support_tickets t
+                LEFT JOIN issue_categories ic ON ic.id = t.issue_category_id
+                GROUP BY COALESCE(ic.name, 'General')
+                ORDER BY count DESC, name ASC
+                LIMIT 10;
                 """
             )
             recent_logs = await conn.fetch(
@@ -869,5 +1211,7 @@ class Repository:
                 """
             )
             stats = dict(row) if row else {}
+            stats["tickets_by_product"] = self._rows_to_dicts(by_product)
+            stats["tickets_by_category"] = self._rows_to_dicts(by_category)
             stats["recent_activity"] = self._rows_to_dicts(recent_logs)
             return stats

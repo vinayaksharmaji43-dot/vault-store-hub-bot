@@ -24,6 +24,7 @@ from middlewares import AuthMiddleware, ThrottleMiddleware
 from services import (
     AdminService,
     AnnouncementService,
+    IssueCategoryService,
     ProjectService,
     SettingsService,
     StatsService,
@@ -76,6 +77,7 @@ def build_dispatcher(
     """Wire services, middlewares, and routers into an aiogram Dispatcher."""
     admin_service = AdminService(repo, owner_id)
     project_service = ProjectService(repo, admin_service)
+    issue_category_service = IssueCategoryService(repo, admin_service)
     support_service = SupportService(repo, admin_service, forum_group_id)
     announcement_service = AnnouncementService(repo, admin_service)
     user_service = UserService(repo, admin_service, owner_id)
@@ -88,6 +90,7 @@ def build_dispatcher(
         "repo": repo,
         "admin_service": admin_service,
         "project_service": project_service,
+        "issue_category_service": issue_category_service,
         "support_service": support_service,
         "announcement_service": announcement_service,
         "user_service": user_service,
