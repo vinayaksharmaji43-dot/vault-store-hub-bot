@@ -158,25 +158,46 @@ class Repository:
     # ------------------------------------------------------------------
     # Projects
     # ------------------------------------------------------------------
-    async def list_projects(
-        self,
+    @staticmethod
+    def _project_filter_sql(
         category_id: Optional[int] = None,
         enabled_only: bool = True,
-        offset: int = 0,
-        limit: int = 10,
-    ) -> List[Dict[str, Any]]:
-        conditions = []
+        project_type: Optional[str] = None,
+        prefix: str = "",
+    ) -> tuple[str, List[Any]]:
+        conditions: List[str] = []
         params: List[Any] = []
         idx = 1
 
         if category_id is not None:
-            conditions.append(f"p.category_id = ${idx}")
+            conditions.append(f"{prefix}category_id = ${idx}")
             params.append(category_id)
             idx += 1
         if enabled_only:
-            conditions.append("p.is_enabled = TRUE")
+            conditions.append(f"{prefix}is_enabled = TRUE")
+        if project_type == "bot":
+            conditions.append(f"{prefix}bot_url IS NOT NULL AND BTRIM({prefix}bot_url) <> ''")
+        elif project_type == "website":
+            conditions.append(f"{prefix}website_url IS NOT NULL AND BTRIM({prefix}website_url) <> ''")
 
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        return where_clause, params
+
+    async def list_projects(
+        self,
+        category_id: Optional[int] = None,
+        enabled_only: bool = True,
+        project_type: Optional[str] = None,
+        offset: int = 0,
+        limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        where_clause, params = self._project_filter_sql(
+            category_id=category_id,
+            enabled_only=enabled_only,
+            project_type=project_type,
+            prefix="p.",
+        )
+        idx = len(params) + 1
         query = f"""
             SELECT p.*, c.name AS category_name, c.icon AS category_icon, c.slug AS category_slug
             FROM projects p
@@ -191,18 +212,16 @@ class Repository:
             return self._rows_to_dicts(rows)
 
     async def count_projects(
-        self, category_id: Optional[int] = None, enabled_only: bool = True
+        self,
+        category_id: Optional[int] = None,
+        enabled_only: bool = True,
+        project_type: Optional[str] = None,
     ) -> int:
-        conditions = []
-        params: List[Any] = []
-        idx = 1
-        if category_id is not None:
-            conditions.append(f"category_id = ${idx}")
-            params.append(category_id)
-            idx += 1
-        if enabled_only:
-            conditions.append("is_enabled = TRUE")
-        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        where_clause, params = self._project_filter_sql(
+            category_id=category_id,
+            enabled_only=enabled_only,
+            project_type=project_type,
+        )
         async with self.pool.acquire() as conn:
             val = await conn.fetchval(f"SELECT COUNT(*) FROM projects {where_clause};", *params)
             return int(val or 0)

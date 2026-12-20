@@ -11,6 +11,7 @@ from aiogram.types import CallbackQuery, Message
 
 from database.repositories import Repository
 from keyboards.user_kb import main_menu_kb, support_active_kb
+from services.project_service import ProjectService
 from services.support_service import SupportService
 from utils.formatting import esc, status_badge
 
@@ -55,6 +56,72 @@ async def cb_talk_to_admin(
             await callback.message.edit_text(
                 text, parse_mode="HTML", reply_markup=support_active_kb()
             )
+        except TelegramBadRequest:
+            await callback.message.answer(
+                text, parse_mode="HTML", reply_markup=support_active_kb()
+            )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("u:issue:"))
+async def cb_report_project_issue(
+    callback: CallbackQuery,
+    state: FSMContext,
+    bot: Bot,
+    db_user: Dict[str, Any],
+    project_service: ProjectService,
+    support_service: SupportService,
+) -> None:
+    project_id = int(callback.data.split(":")[2])
+    proj = await project_service.get_project(project_id)
+    if not proj or not proj.get("is_enabled"):
+        await callback.answer("This project is currently unavailable.", show_alert=True)
+        return
+
+    ticket, _ = await support_service.get_or_create_ticket(bot, db_user)
+    await state.set_state(SupportChatState.chatting)
+
+    kind_parts = []
+    if proj.get("bot_url"):
+        kind_parts.append(f"Bot: {esc(proj['bot_url'])}")
+    if proj.get("website_url"):
+        kind_parts.append(f"Website: {esc(proj['website_url'])}")
+    links_info = "\n• ".join(kind_parts) if kind_parts else "No URL attached"
+
+    try:
+        await bot.send_message(
+            chat_id=ticket["forum_chat_id"],
+            message_thread_id=ticket["forum_thread_id"],
+            text=(
+                f"🛠️ <b>Issue Reported For:</b> {esc(proj['name'])}\n"
+                f"• <b>Category:</b> {esc(proj.get('category_name', 'Project'))}\n"
+                f"• {links_info}"
+            ),
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+        )
+    except TelegramBadRequest:
+        pass
+
+    text = (
+        f"🛠️ <b>Report Issue — {esc(proj['name'])}</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"<b>Ticket ID:</b> <code>{esc(ticket['ticket_code'])}</code>\n"
+        f"<b>Status:</b> {status_badge(ticket['status'])}\n\n"
+        f"Please describe the issue you are facing with <b>{esc(proj['name'])}</b> "
+        "(you can send text, screenshots, videos, voice notes, or documents)."
+    )
+    if callback.message is not None:
+        try:
+            if callback.message.photo or callback.message.video or callback.message.document:
+                await callback.message.delete()
+                await callback.message.answer(
+                    text, parse_mode="HTML", reply_markup=support_active_kb()
+                )
+            else:
+                await callback.message.edit_text(
+                    text, parse_mode="HTML", reply_markup=support_active_kb()
+                )
         except TelegramBadRequest:
             await callback.message.answer(
                 text, parse_mode="HTML", reply_markup=support_active_kb()

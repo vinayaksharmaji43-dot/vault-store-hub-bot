@@ -23,13 +23,17 @@ class ProjectService:
         self,
         category_id: Optional[int] = None,
         enabled_only: bool = True,
+        project_type: Optional[str] = None,
         page: int = 0,
         per_page: int = 8,
     ) -> tuple[List[Dict[str, Any]], int]:
-        total = await self.repo.count_projects(category_id=category_id, enabled_only=enabled_only)
+        total = await self.repo.count_projects(
+            category_id=category_id, enabled_only=enabled_only, project_type=project_type
+        )
         items = await self.repo.list_projects(
             category_id=category_id,
             enabled_only=enabled_only,
+            project_type=project_type,
             offset=page * per_page,
             limit=per_page,
         )

@@ -73,7 +73,7 @@ async def cb_explore(callback: CallbackQuery, state: FSMContext, project_service
     text = (
         "🚀 <b>Explore VAULT STORE Projects</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "Browse by category, view all projects, or search by keyword:"
+        "Select <b>Bots</b> or <b>Websites</b>, browse by category, or search by keyword:"
     )
     await _edit_text_safe(callback, text, explore_menu_kb(categories))
     await callback.answer()
@@ -86,28 +86,40 @@ async def cb_category_projects(callback: CallbackQuery, project_service: Project
     page = int(parts[3]) if len(parts) > 3 else 0
     per_page = 8
 
-    category_id = None if cat_key == "all" else int(cat_key)
-    projects, total = await project_service.list_projects(
-        category_id=category_id, enabled_only=True, page=page, per_page=per_page
-    )
-    total_pages = max(1, math.ceil(total / per_page))
-
-    if cat_key == "all":
+    category_id = None
+    project_type = None
+    if cat_key == "bots":
+        project_type = "bot"
+        header = "🤖 <b>Bots</b>"
+    elif cat_key == "websites":
+        project_type = "website"
+        header = "🌐 <b>Websites</b>"
+    elif cat_key == "all":
         header = "📋 <b>All Active Projects</b>"
     else:
-        cat = await project_service.get_category(int(cat_key))
+        category_id = int(cat_key)
+        cat = await project_service.get_category(category_id)
         icon = cat.get("icon", "📁") if cat else "📁"
         name = cat.get("name", "Category") if cat else "Category"
         header = f"{icon} <b>{esc(name)}</b>"
 
+    projects, total = await project_service.list_projects(
+        category_id=category_id,
+        enabled_only=True,
+        project_type=project_type,
+        page=page,
+        per_page=per_page,
+    )
+    total_pages = max(1, math.ceil(total / per_page))
+
     if not projects:
-        text = f"{header}\n━━━━━━━━━━━━━━━━━━━━\nNo active projects found in this category yet."
+        text = f"{header}\n━━━━━━━━━━━━━━━━━━━━\nNo active projects found here yet."
     else:
         text = (
             f"{header}\n"
             f"━━━━━━━━━━━━━━━━━━━━\n"
             f"Showing {len(projects)} of {total} project(s) (Page {page + 1}/{total_pages}).\n"
-            "Select a project to view details and links:"
+            "Select a Bot or Website to view details or report an issue:"
         )
 
     await _edit_text_safe(callback, text, project_list_kb(projects, cat_key, page, total_pages))

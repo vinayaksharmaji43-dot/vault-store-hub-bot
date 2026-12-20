@@ -110,22 +110,36 @@ class FakeRepository:
         out["category_slug"] = cat.get("slug", "")
         return out
 
-    async def list_projects(self, category_id=None, enabled_only=True, offset=0, limit=10):
+    @staticmethod
+    def _matches_project(p, category_id=None, enabled_only=True, project_type=None) -> bool:
+        if category_id is not None and p["category_id"] != category_id:
+            return False
+        if enabled_only and not p["is_enabled"]:
+            return False
+        if project_type == "bot" and not (p.get("bot_url") or "").strip():
+            return False
+        if project_type == "website" and not (p.get("website_url") or "").strip():
+            return False
+        return True
+
+    async def list_projects(
+        self, category_id=None, enabled_only=True, project_type=None, offset=0, limit=10
+    ):
         items = [
             self._enrich_project(p)
             for p in self.projects.values()
-            if (category_id is None or p["category_id"] == category_id)
-            and (not enabled_only or p["is_enabled"])
+            if self._matches_project(p, category_id, enabled_only, project_type)
         ]
         items.sort(key=lambda x: (x["sort_order"], -x["id"]))
         return items[offset : offset + limit]
 
-    async def count_projects(self, category_id=None, enabled_only=True) -> int:
+    async def count_projects(
+        self, category_id=None, enabled_only=True, project_type=None
+    ) -> int:
         return sum(
             1
             for p in self.projects.values()
-            if (category_id is None or p["category_id"] == category_id)
-            and (not enabled_only or p["is_enabled"])
+            if self._matches_project(p, category_id, enabled_only, project_type)
         )
 
     async def search_projects(self, keyword: str, enabled_only: bool = True, limit: int = 20):

@@ -33,6 +33,10 @@ def back_home_kb() -> InlineKeyboardMarkup:
 
 def explore_menu_kb(categories: List[Dict[str, Any]]) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
+    builder.row(
+        InlineKeyboardButton(text="🤖 Bots", callback_data="u:cat:bots:0"),
+        InlineKeyboardButton(text="🌐 Websites", callback_data="u:cat:websites:0"),
+    )
     for cat in categories:
         icon = cat.get("icon", "📁")
         builder.row(
@@ -102,6 +106,9 @@ def project_detail_kb(project: Dict[str, Any], back_cb: str) -> InlineKeyboardMa
         if url:
             builder.row(InlineKeyboardButton(text=label, url=url))
 
+    builder.row(
+        InlineKeyboardButton(text="🛠️ Report Issue", callback_data=f"u:issue:{project['id']}"),
+    )
     builder.row(
         InlineKeyboardButton(text="🔙 Back", callback_data=back_cb),
         InlineKeyboardButton(text="🏠 Main Menu", callback_data="u:home"),
