@@ -80,6 +80,36 @@ async def cmd_start(
     )
 
 
+@router.message(Command("help"), F.chat.type == "private")
+async def cmd_help(
+    message: Message,
+    state: FSMContext,
+    is_admin: bool = False,
+) -> None:
+    await state.clear()
+    admin_line = "\n• 🛡️ <b>Admin Panel</b> — Manage projects, users & admins" if is_admin else ""
+    help_text = (
+        "❓ <b>VAULT STORE — Help &amp; Guide</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>Commands:</b>\n"
+        "• /start — Open the Main Menu\n"
+        "• /help — Show this help guide\n"
+        "• /cancel — Cancel current action\n\n"
+        "<b>Menu Options:</b>\n"
+        "• 🚀 <b>Explore All</b> — Browse projects &amp; bots\n"
+        "• 💬 <b>Talk to Admin</b> — Create a support ticket\n"
+        "• 📢 <b>Announcements</b> — View latest updates\n"
+        "• ℹ️ <b>About Vault</b> — Official links &amp; info"
+        f"{admin_line}"
+    )
+    await message.answer(
+        text=help_text,
+        parse_mode="HTML",
+        reply_markup=main_menu_kb(is_admin=is_admin),
+        disable_web_page_preview=True,
+    )
+
+
 @router.message(Command("cancel"), F.chat.type == "private")
 async def cmd_cancel(
     message: Message,

@@ -59,6 +59,7 @@ async def set_bot_commands(bot: Bot) -> None:
     await bot.set_my_commands(
         [
             BotCommand(command="start", description="Open VAULT STORE Main Menu"),
+            BotCommand(command="help", description="Show help & how to use the bot"),
             BotCommand(command="cancel", description="Cancel current action"),
         ]
     )
