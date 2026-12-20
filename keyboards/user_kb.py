@@ -8,7 +8,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from utils.formatting import truncate
 
 
-def main_menu_kb() -> InlineKeyboardMarkup:
+def main_menu_kb(is_admin: bool = False) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.row(
         InlineKeyboardButton(text="🚀 Explore All", callback_data="u:explore"),
@@ -18,6 +18,10 @@ def main_menu_kb() -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="📢 Announcements", callback_data="u:ann:0"),
         InlineKeyboardButton(text="ℹ️ About Vault", callback_data="u:about"),
     )
+    if is_admin:
+        builder.row(
+            InlineKeyboardButton(text="🛡️ Admin Panel", callback_data="a:home"),
+        )
     return builder.as_markup()
 
 

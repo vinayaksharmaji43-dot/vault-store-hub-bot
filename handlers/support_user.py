@@ -69,6 +69,7 @@ async def cb_customer_close_ticket(
     bot: Bot,
     repo: Repository,
     support_service: SupportService,
+    is_admin: bool = False,
 ) -> None:
     ticket = await repo.get_active_ticket_for_user(callback.from_user.id)
     if not ticket:
@@ -90,7 +91,7 @@ async def cb_customer_close_ticket(
                 f"🔒 Ticket <code>{esc(ticket['ticket_code'])}</code> has been closed.\n"
                 "You can open a new ticket anytime from the main menu.",
                 parse_mode="HTML",
-                reply_markup=main_menu_kb(),
+                reply_markup=main_menu_kb(is_admin=is_admin),
             )
         except TelegramBadRequest:
             pass
@@ -108,6 +109,7 @@ async def msg_user_to_support(
     db_user: Dict[str, Any],
     repo: Repository,
     support_service: SupportService,
+    is_admin: bool = False,
 ) -> None:
     """
     Forward private messages from customers to their support topic.
@@ -124,7 +126,7 @@ async def msg_user_to_support(
         await message.answer(
             "👋 Use the menu below to explore <b>VAULT STORE</b> or start a support chat:",
             parse_mode="HTML",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=is_admin),
         )
         return
 

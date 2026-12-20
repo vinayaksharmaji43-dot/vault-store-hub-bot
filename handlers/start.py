@@ -67,6 +67,7 @@ async def cmd_start(
     message: Message,
     state: FSMContext,
     settings_service: SettingsService,
+    is_admin: bool = False,
 ) -> None:
     await state.clear()
     first_name = message.from_user.first_name if message.from_user else "there"
@@ -74,7 +75,7 @@ async def cmd_start(
     await message.answer(
         text=text,
         parse_mode="HTML",
-        reply_markup=main_menu_kb(),
+        reply_markup=main_menu_kb(is_admin=is_admin),
         disable_web_page_preview=True,
     )
 
@@ -84,6 +85,7 @@ async def cmd_cancel(
     message: Message,
     state: FSMContext,
     settings_service: SettingsService,
+    is_admin: bool = False,
 ) -> None:
     await state.clear()
     first_name = message.from_user.first_name if message.from_user else "there"
@@ -91,7 +93,7 @@ async def cmd_cancel(
     await message.answer(
         text=f"✅ Action cancelled.\n\n{text}",
         parse_mode="HTML",
-        reply_markup=main_menu_kb(),
+        reply_markup=main_menu_kb(is_admin=is_admin),
         disable_web_page_preview=True,
     )
 
@@ -101,11 +103,12 @@ async def cb_home(
     callback: CallbackQuery,
     state: FSMContext,
     settings_service: SettingsService,
+    is_admin: bool = False,
 ) -> None:
     await state.clear()
     first_name = callback.from_user.first_name if callback.from_user else "there"
     text = await _render_home_text(settings_service, first_name)
-    await _safe_edit_or_send(callback, text, main_menu_kb())
+    await _safe_edit_or_send(callback, text, main_menu_kb(is_admin=is_admin))
     await callback.answer()
 
 
